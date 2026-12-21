@@ -1,0 +1,8 @@
+{
+  "appId": "com.rudra.nexustracker",
+  "appName": "NEXUS HUD",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
