@@ -1,0 +1,538 @@
+// ================= FREE OPENSTREETMAP (NO API KEY) =================
+const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([22.3569, 88.4320], 16);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+let routeCoords = [];
+let routeLine = L.polyline([], { color: '#00f3ff', weight: 4, opacity: 0.95 }).addTo(map);
+
+// Custom Directional Arrow Marker (Rotates with Phone Compass)
+const arrowIcon = L.divIcon({
+    className: 'nav-arrow-wrap',
+    html: `<svg class="nav-arrow" id="userArrow" viewBox="0 0 24 24" fill="#00f3ff" stroke="#ffffff" stroke-width="1.5">
+             <polygon points="12,2 21,21 12,17 3,21"/>
+           </svg>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17]
+});
+let userMarker = L.marker([22.3569, 88.4320], { icon: arrowIcon }).addTo(map);
+
+// Fix Auto-Zoom Bug: User drags or zooms -> Stop forcing center
+let autoFollow = true;
+map.on('dragstart zoomstart', () => {
+    autoFollow = false;
+});
+
+function recenterMap() {
+    autoFollow = true;
+    playChime('tap');
+    const pos = lastPos ? [lastPos.lat, lastPos.lon] : [22.3569, 88.4320];
+    map.setView(pos, 17, { animate: true });
+}
+
+// ================= COMPASS & MAP ROTATION =================
+let currentHeading = 0;
+let mapRotateEnabled = false;
+let lastTurnHeading = null;
+let lastTurnAlertTime = 0;
+
+function toggleMapRotation() {
+    mapRotateEnabled = !mapRotateEnabled;
+    const btn = document.getElementById('rotateMapBtn');
+    const rotator = document.getElementById('map-rotator');
+    btn.classList.toggle('active', mapRotateEnabled);
+    rotator.classList.toggle('rotating', mapRotateEnabled);
+    if (!mapRotateEnabled) {
+        rotator.style.transform = 'rotate(0deg)';
+    }
+    setTimeout(() => map.invalidateSize(), 260);
+    playChime('tap');
+    speak(mapRotateEnabled ? 'Map rotation enabled' : 'Map rotation disabled');
+}
+
+function getCardinal(deg) {
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    return dirs[Math.round(deg / 45) % 8];
+}
+
+function handleOrientation(event) {
+    let heading = null;
+    if (event.webkitCompassHeading != null) {
+        heading = event.webkitCompassHeading;
+    } else if (event.alpha != null) {
+        heading = (360 - event.alpha) % 360;
+    }
+    if (heading == null || isNaN(heading)) return;
+
+    currentHeading = Math.round(heading);
+    document.getElementById('compassBadge').innerText = `${getCardinal(currentHeading)} ${currentHeading}°`;
+
+    const arrowEl = document.getElementById('userArrow');
+    if (arrowEl) {
+        arrowEl.style.transform = `rotate(${currentHeading}deg)`;
+    }
+
+    if (mapRotateEnabled) {
+        document.getElementById('map-rotator').style.transform = `rotate(${-currentHeading}deg)`;
+    }
+}
+
+window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+window.addEventListener('deviceorientation', handleOrientation, true);
+
+// ================= SOFT PLEASING CHIME SOUND (WEB AUDIO API) =================
+let soundEnabled = true;
+let voiceEnabled = true;
+let audioCtx = null;
+
+function playChime(type) {
+    if (!soundEnabled) return;
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine'; // Soft, pleasant tone (no harsh beep)
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'start') {
+            osc.frequency.setValueAtTime(523.25, now);      // C5
+            osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.14); // E5
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.12, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+            osc.start(now);
+            osc.stop(now + 0.36);
+        } else if (type === 'stop') {
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.exponentialRampToValueAtTime(392.0, now + 0.16);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.1, now + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+            osc.start(now);
+            osc.stop(now + 0.34);
+        } else if (type === 'milestone') {
+            osc.frequency.setValueAtTime(587.33, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.2);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.12, now + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+            osc.start(now);
+            osc.stop(now + 0.46);
+        } else {
+            osc.frequency.setValueAtTime(600, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.06, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.start(now);
+            osc.stop(now + 0.13);
+        }
+    } catch (e) {}
+}
+
+// ================= VOICE NAVIGATION (GOOGLE-STYLE ALERTS) =================
+function speak(text) {
+    if (!voiceEnabled || !('speechSynthesis' in window)) return;
+    try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'en-US';
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        utter.volume = 0.9;
+        window.speechSynthesis.speak(utter);
+    } catch (e) {}
+}
+
+// ================= CAPACITOR BACKGROUND PLUGIN =================
+const BackgroundGeolocation =
+    window.Capacitor &&
+    window.Capacitor.isNativePlatform &&
+    window.Capacitor.isNativePlatform() &&
+    window.Capacitor.Plugins &&
+    window.Capacitor.Plugins.BackgroundGeolocation
+        ? window.Capacitor.Plugins.BackgroundGeolocation
+        : null;
+
+// ================= STATE VARIABLES =================
+let watchId = null;
+let usingNativeBg = false;
+let isTracking = false;
+let totalMeters = 0;
+let maxSpeed = 0;
+let lastPos = null;
+let timerInterval = null;
+let startTimeMs = null;
+let elapsedSeconds = 0;
+let wakeLock = null;
+let speedHistory = [];
+let lastMilestoneKm = 0;
+let activityMode = 'cycling'; // cycling, running, walking
+
+const kcalPerKm = { cycling: 35, running: 65, walking: 48 };
+
+function setTicker(msg) {
+    document.getElementById('ticker').innerText = msg;
+}
+
+function calcDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) *
+        Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function updateUI(speedKmh, lat, lon, acc) {
+    const maxGauge = 60;
+    const arcTotal = 462;
+    const ratio = Math.min(speedKmh / maxGauge, 1);
+    document.getElementById('speedArc').style.strokeDashoffset = arcTotal - arcTotal * ratio;
+    document.getElementById('speedVal').innerText = speedKmh.toFixed(1);
+
+    if (speedKmh > maxSpeed) {
+        maxSpeed = speedKmh;
+        document.getElementById('maxSpeedVal').innerText = maxSpeed.toFixed(1);
+    }
+
+    // Average Speed & Calories
+    const km = totalMeters / 1000;
+    const hours = elapsedSeconds / 3600;
+    const avgSpd = hours > 0.002 ? km / hours : 0;
+    const cals = Math.round(km * kcalPerKm[activityMode]);
+
+    document.getElementById('distVal').innerText = km.toFixed(2);
+    document.getElementById('avgSpeedVal').innerText = avgSpd.toFixed(1);
+    document.getElementById('calVal').innerText = cals;
+
+    // 1 KM Milestone Voice Alert
+    const currentWholeKm = Math.floor(km);
+    if (currentWholeKm > lastMilestoneKm) {
+        lastMilestoneKm = currentWholeKm;
+        playChime('milestone');
+        speak(`${currentWholeKm} kilometer completed. Average speed ${avgSpd.toFixed(1)} kilometers per hour.`);
+    }
+
+    const st = document.getElementById('rideStatus');
+    if (speedKmh < 1.5) st.innerText = 'STATIONARY';
+    else if (speedKmh < 15) st.innerText = 'CRUISING';
+    else if (speedKmh < 30) st.innerText = 'FAST PACE';
+    else st.innerText = 'HYPER SPEED';
+
+    if (lat != null && lon != null) {
+        document.getElementById('coordTag').innerText = `LAT:${lat.toFixed(5)} LON:${lon.toFixed(5)} (±${Math.round(acc)}m)`;
+        userMarker.setLatLng([lat, lon]);
+        // Only pan smoothly (NEVER force zoom!)
+        if (autoFollow) {
+            map.panTo([lat, lon], { animate: true });
+        }
+    }
+}
+
+function startTimer() {
+    startTimeMs = Date.now() - elapsedSeconds * 1000;
+    clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+        elapsedSeconds = Math.floor((Date.now() - startTimeMs) / 1000);
+        const m = String(Math.floor(elapsedSeconds / 60)).padStart(2, '0');
+        const s = String(elapsedSeconds % 60).padStart(2, '0');
+        document.getElementById('timeVal').innerText = `${m}:${s}`;
+    }, 1000);
+}
+
+// ================= SMART ANTI-DRIFT GPS HANDLER =================
+function handlePosition(latitude, longitude, speed, accuracy, now) {
+    const acc = accuracy != null ? accuracy : 999;
+
+    document.getElementById('gpsDot').className = 'dot locked';
+    document.getElementById('gpsText').innerText = `±${Math.round(acc)}m`;
+
+    if (acc > 22) {
+        setTicker(`WEAK GPS (±${Math.round(acc)}m)`);
+        updateUI(0, latitude, longitude, acc);
+        return;
+    }
+
+    let rawSpeed = speed != null && speed >= 0 ? speed * 3.6 : 0;
+
+    if (lastPos) {
+        const dist = calcDistance(lastPos.lat, lastPos.lon, latitude, longitude);
+        const dt = (now - lastPos.time) / 1000;
+
+        if (dist >= 4 && dt > 0.5) {
+            const calcSpd = (dist / dt) * 3.6;
+            if (calcSpd < 100) {
+                totalMeters += dist;
+                if (speed == null) rawSpeed = calcSpd;
+                lastPos = { lat: latitude, lon: longitude, time: now };
+                routeCoords.push([latitude, longitude]);
+                routeLine.setLatLngs(routeCoords);
+
+                // Detect Sharp Left/Right Turn while moving (> 6 km/h)
+                if (rawSpeed > 6 && lastTurnHeading != null && now - lastTurnAlertTime > 12000) {
+                    let diff = ((currentHeading - lastTurnHeading + 540) % 360) - 180;
+                    if (diff > 65) {
+                        speak(`Turned right, heading ${getCardinal(currentHeading)}`);
+                        lastTurnAlertTime = now;
+                        lastTurnHeading = currentHeading;
+                    } else if (diff < -65) {
+                        speak(`Turned left, heading ${getCardinal(currentHeading)}`);
+                        lastTurnAlertTime = now;
+                        lastTurnHeading = currentHeading;
+                    }
+                } else if (lastTurnHeading == null) {
+                    lastTurnHeading = currentHeading;
+                }
+            }
+        } else {
+            rawSpeed = 0;
+        }
+    } else {
+        lastPos = { lat: latitude, lon: longitude, time: now };
+        routeCoords.push([latitude, longitude]);
+        routeLine.setLatLngs(routeCoords);
+        setTicker('GPS LOCKED');
+    }
+
+    if (rawSpeed < 1.8) rawSpeed = 0;
+
+    speedHistory.push(rawSpeed);
+    if (speedHistory.length > 3) speedHistory.shift();
+    const smoothSpeed = speedHistory.reduce((a, b) => a + b, 0) / speedHistory.length;
+
+    setTicker(`ACTIVE • ${getCardinal(currentHeading)}`);
+    updateUI(smoothSpeed, latitude, longitude, acc);
+}
+
+// ================= START / PAUSE =================
+async function toggleTracking() {
+    const btn = document.getElementById('startBtn');
+
+    if (!isTracking) {
+        isTracking = true;
+        btn.innerText = 'PAUSE';
+        btn.classList.add('active');
+        document.getElementById('gpsText').innerText = 'LOCKING';
+        playChime('start');
+        speak('Tracking started');
+        startTimer();
+
+        if (BackgroundGeolocation) {
+            usingNativeBg = true;
+            setTicker('BG SERVICE ON');
+            try {
+                watchId = await BackgroundGeolocation.addWatcher(
+                    {
+                        backgroundTitle: 'NEXUS PRO ACTIVE',
+                        backgroundMessage: 'Tracking speed & distance...',
+                        requestPermissions: true,
+                        stale: false,
+                        distanceFilter: 4
+                    },
+                    (location, error) => {
+                        if (error) {
+                            document.getElementById('gpsDot').className = 'dot err';
+                            document.getElementById('gpsText').innerText = 'ERR';
+                            if (error.code === 'NOT_AUTHORIZED') BackgroundGeolocation.openSettings();
+                            return;
+                        }
+                        if (!location) return;
+                        handlePosition(location.latitude, location.longitude, location.speed, location.accuracy, location.time || Date.now());
+                    }
+                );
+            } catch (e) {
+                isTracking = false;
+                btn.innerText = 'START';
+                btn.classList.remove('active');
+                clearInterval(timerInterval);
+            }
+        } else {
+            usingNativeBg = false;
+            try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+            watchId = navigator.geolocation.watchPosition(
+                (pos) => handlePosition(pos.coords.latitude, pos.coords.longitude, pos.coords.speed, pos.coords.accuracy, pos.timestamp || Date.now()),
+                () => {
+                    document.getElementById('gpsDot').className = 'dot err';
+                    document.getElementById('gpsText').innerText = 'ERR';
+                },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+            );
+        }
+    } else {
+        isTracking = false;
+        btn.innerText = 'RESUME';
+        btn.classList.remove('active');
+        playChime('stop');
+        speak('Tracking paused');
+        if (usingNativeBg && BackgroundGeolocation && watchId !== null) {
+            await BackgroundGeolocation.removeWatcher({ id: watchId }).catch(() => {});
+        } else if (watchId !== null) {
+            navigator.geolocation.clearWatch(watchId);
+        }
+        watchId = null;
+        clearInterval(timerInterval);
+        if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+        document.getElementById('gpsDot').className = 'dot';
+        document.getElementById('gpsText').innerText = 'PAUSED';
+        setTicker('PAUSED');
+    }
+}
+
+// ================= FINISH & SAVE TO HISTORY =================
+function finishAndSaveRide() {
+    if (totalMeters < 10 && elapsedSeconds < 5) {
+        setTicker('RIDE TOO SHORT');
+        playChime('tap');
+        return;
+    }
+    if (isTracking) toggleTracking();
+
+    const km = totalMeters / 1000;
+    const hours = elapsedSeconds / 3600;
+    const avgSpd = hours > 0 ? km / hours : 0;
+    const cals = Math.round(km * kcalPerKm[activityMode]);
+
+    const rides = JSON.parse(localStorage.getItem('nexus_rides') || '[]');
+    rides.unshift({
+        date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+        mode: activityMode.toUpperCase(),
+        dist: km.toFixed(2),
+        maxSpd: maxSpeed.toFixed(1),
+        avgSpd: avgSpd.toFixed(1),
+        time: document.getElementById('timeVal').innerText,
+        cal: cals
+    });
+    localStorage.setItem('nexus_rides', JSON.stringify(rides));
+
+    playChime('milestone');
+    speak(`Ride saved. Total distance ${km.toFixed(2)} kilometers.`);
+    resetTracker(true);
+    renderHistory();
+    switchTab('history');
+}
+
+function resetTracker(silent = false) {
+    if (isTracking) toggleTracking();
+    totalMeters = 0;
+    maxSpeed = 0;
+    elapsedSeconds = 0;
+    startTimeMs = null;
+    lastPos = null;
+    lastMilestoneKm = 0;
+    lastTurnHeading = null;
+    speedHistory = [];
+    routeCoords = [];
+    routeLine.setLatLngs([]);
+    document.getElementById('startBtn').innerText = 'START';
+    document.getElementById('speedVal').innerText = '0.0';
+    document.getElementById('speedArc').style.strokeDashoffset = 462;
+    document.getElementById('distVal').innerText = '0.00';
+    document.getElementById('avgSpeedVal').innerText = '0.0';
+    document.getElementById('maxSpeedVal').innerText = '0.0';
+    document.getElementById('calVal').innerText = '0';
+    document.getElementById('timeVal').innerText = '00:00';
+    document.getElementById('rideStatus').innerText = 'STANDBY';
+    setTicker('READY TO TRACK');
+    if (!silent) playChime('tap');
+}
+
+// ================= TABS & HISTORY RENDERING =================
+function switchTab(tabName) {
+    playChime('tap');
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(`tab-${tabName}`).classList.add('active');
+    document.getElementById(`nav-${tabName}`).classList.add('active');
+
+    if (tabName === 'map') {
+        setTimeout(() => map.invalidateSize(), 120);
+    } else if (tabName === 'history') {
+        renderHistory();
+    }
+}
+
+function renderHistory() {
+    const rides = JSON.parse(localStorage.getItem('nexus_rides') || '[]');
+    const list = document.getElementById('historyList');
+
+    let totalKm = 0, totalCal = 0;
+    rides.forEach(r => {
+        totalKm += parseFloat(r.dist);
+        totalCal += parseInt(r.cal, 10);
+    });
+
+    document.getElementById('ltDist').innerText = totalKm.toFixed(2);
+    document.getElementById('ltRides').innerText = rides.length;
+    document.getElementById('ltCal').innerText = totalCal;
+
+    if (rides.length === 0) {
+        list.innerHTML = `<div class="empty-msg">No saved rides yet. Tap FINISH after a ride to save it here.</div>`;
+        return;
+    }
+
+    list.innerHTML = rides.map(r => `
+        <div class="ride-item">
+            <div class="ride-top">
+                <span>${r.date}</span>
+                <span>${r.mode} • ${r.time}</span>
+            </div>
+            <div class="ride-stats">
+                <span>${r.dist} KM</span>
+                <span>AVG ${r.avgSpd}</span>
+                <span>${r.cal} KCAL</span>
+            </div>
+        </div>
+    `).join('');
+}
+
+// ================= SETTINGS CONTROLS =================
+function setMode(mode) {
+    activityMode = mode;
+    document.getElementById('modeLabel').innerText = mode.toUpperCase();
+    document.querySelectorAll('.mode-btn').forEach(b => {
+        if (b.id.startsWith('mode-')) b.classList.remove('active');
+    });
+    document.getElementById(`mode-${mode}`).classList.add('active');
+    playChime('tap');
+}
+
+function toggleVoice() {
+    voiceEnabled = !voiceEnabled;
+    const btn = document.getElementById('voiceToggle');
+    btn.innerText = voiceEnabled ? 'ON' : 'OFF';
+    btn.classList.toggle('on', voiceEnabled);
+    playChime('tap');
+    if (voiceEnabled) speak('Voice navigation enabled');
+}
+
+function toggleSound() {
+    soundEnabled = !soundEnabled;
+    const btn = document.getElementById('soundToggle');
+    btn.innerText = soundEnabled ? 'ON' : 'OFF';
+    btn.classList.toggle('on', soundEnabled);
+    if (soundEnabled) playChime('start');
+}
+
+function setTheme(themeClass) {
+    document.body.className = themeClass;
+    const color = themeClass === 'theme-green' ? '#00ff66' : themeClass === 'theme-red' ? '#ff2a5f' : '#00f3ff';
+    routeLine.setStyle({ color });
+    const arrowEl = document.getElementById('userArrow');
+    if (arrowEl) arrowEl.setAttribute('fill', color);
+    playChime('tap');
+}
+
+function clearAllHistory() {
+    localStorage.removeItem('nexus_rides');
+    renderHistory();
+    playChime('stop');
+    speak('History cleared');
+}
+
+renderHistory();
