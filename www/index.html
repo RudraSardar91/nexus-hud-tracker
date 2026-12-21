@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NEXUS // CYBER GPS</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+    <!-- Leaflet Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="app-shell">
+        <!-- TOP HEADER -->
+        <header class="hud-header">
+            <div class="brand">NEXUS<span>HUD</span></div>
+            <div class="header-right">
+                <div class="theme-dots">
+                    <button class="t-dot cyan" onclick="setTheme('')" aria-label="Cyan"></button>
+                    <button class="t-dot green" onclick="setTheme('theme-green')" aria-label="Green"></button>
+                    <button class="t-dot red" onclick="setTheme('theme-red')" aria-label="Red"></button>
+                </div>
+                <div class="gps-pill">
+                    <div class="dot" id="gpsDot"></div>
+                    <span id="gpsText">READY</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- COMPACT SCI-FI SPEEDOMETER -->
+        <section class="speedo-card">
+            <div class="gauge-wrap">
+                <div class="radar-ring-outer"></div>
+                <div class="radar-ring-inner"></div>
+                <svg class="speed-svg" viewBox="0 0 220 220">
+                    <circle class="track-arc" cx="110" cy="110" r="98"></circle>
+                    <circle class="progress-arc" id="speedArc" cx="110" cy="110" r="98"></circle>
+                </svg>
+                <div class="speed-center">
+                    <div class="speed-num" id="speedVal">0.0</div>
+                    <div class="speed-unit">KM/H</div>
+                    <div class="speed-status" id="rideStatus">STANDBY</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3-COLUMN TELEMETRY BAR -->
+        <section class="telemetry-row">
+            <div class="stat-box primary">
+                <span class="stat-label">DISTANCE</span>
+                <div class="stat-val"><span id="distVal">0.00</span><small>km</small></div>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">MAX SPD</span>
+                <div class="stat-val"><span id="maxSpeedVal">0.0</span><small>k/h</small></div>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">TIME</span>
+                <div class="stat-val" id="timeVal">00:00</div>
+            </div>
+        </section>
+
+        <!-- AUTO-FIT DARK CYBER MAP (NO API KEY NEEDED) -->
+        <section class="map-frame">
+            <div class="map-tag" id="coordTag">SAT: OPEN SKY FOR BEST GPS</div>
+            <div id="map"></div>
+        </section>
+
+        <!-- CLEAN CONTROLS (NO DEMO BUTTON) -->
+        <section class="controls">
+            <button class="cyber-btn main-btn" id="startBtn" onclick="toggleTracking()">START RIDE</button>
+            <button class="cyber-btn danger" onclick="resetTracker()">RESET</button>
+        </section>
+
+        <!-- 1-LINE LIVE SYSTEM TICKER -->
+        <footer class="ticker" id="ticker">[SYS] READY — TAP START OUTDOORS FOR ACCURATE GPS</footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
