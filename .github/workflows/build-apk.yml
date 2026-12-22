@@ -28,7 +28,7 @@ jobs:
           java-version: '17'
 
       - name: Install Capacitor packages
-        run: npm install @capacitor-community/text-to-speech
+        run: npm install @capacitor-community/text-to-speech@6
 
       - name: Add and sync Android platform
         run: |
