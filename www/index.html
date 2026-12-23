@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NEXUS // CYBER GPS PRO</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+    <!-- Leaflet Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- ULTRA-FUTURISTIC MINIMAL BOOT SCREEN -->
+    <div id="nexus-boot" onclick="dismissBoot()">
+        <div class="nb-core">
+            <svg class="nb-rings" viewBox="0 0 200 200">
+                <circle class="nb-r1" cx="100" cy="100" r="92"/>
+                <circle class="nb-r2" cx="100" cy="100" r="76"/>
+                <circle class="nb-r3" cx="100" cy="100" r="60"/>
+            </svg>
+            <div class="nb-pulse"></div>
+            <div class="nb-pct" id="nbPct">00</div>
+        </div>
+        <div class="nb-brand">NEXUS<span>PRO</span></div>
+        <div class="nb-line-wrap"><div class="nb-line" id="nbLine"></div></div>
+        <div class="nb-status" id="nbStatus">BOOTING NEURAL GPS</div>
+    </div>
+
+    <!-- MAIN APP -->
+    <div class="app-shell">
+        <!-- TOP HEADER -->
+        <header class="hud-header">
+            <div class="brand">NEXUS<span>PRO</span></div>
+            <div class="header-right">
+                <div class="compass-pill" id="compassBadge">N 0°</div>
+                <div class="gps-pill">
+                    <div class="dot" id="gpsDot"></div>
+                    <span id="gpsText">READY</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- CYBER LIVE CLOCK, BATTERY & WEATHER STRIP -->
+        <div class="cyber-strip">
+            <div class="hacker-clock" id="liveClock">00:00:00</div>
+            <div class="strip-right">
+                <div class="weather-pill" id="weatherPill">🌤️ --°C</div>
+                <div class="bat-pill" id="batPill">🔋 --%</div>
+            </div>
+        </div>
+
+        <!-- MAIN TAB CONTENT AREA -->
+        <main class="tab-container">
+
+            <!-- TAB 1: HUD DASHBOARD -->
+            <section id="tab-hud" class="tab-panel active">
+                <div class="speedo-card">
+                    <button class="reset-mini-btn" onclick="resetTracker()" title="Reset Ride">↺ RESET</button>
+                    <div class="odo-pill">ODO <span id="odoVal">0.0</span> KM</div>
+                    <button class="hud-mini-btn sos-btn" onclick="sendSOS()" title="Emergency SOS">🚨 SOS</button>
+                    <button class="hud-mini-btn light-btn" onclick="toggleNightLight()" title="Night Safety Light">🔦 LIGHT</button>
+                    <div class="gauge-wrap">
+                        <div class="radar-ring-outer"></div>
+                        <div class="radar-ring-inner"></div>
+                        <div class="radar-sweep"></div>
+                        <svg class="speed-svg" viewBox="0 0 220 220">
+                            <circle class="track-arc" cx="110" cy="110" r="98"></circle>
+                            <circle class="progress-arc" id="speedArc" cx="110" cy="110" r="98"></circle>
+                        </svg>
+                        <div class="speed-center">
+                            <div class="speed-num" id="speedVal">0.0</div>
+                            <div class="speed-unit">KM/H</div>
+                            <div class="speed-status" id="rideStatus">STANDBY</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TELEMETRY GRID -->
+                <div class="telemetry-grid">
+                    <div class="stat-box primary">
+                        <span class="stat-label">DISTANCE</span>
+                        <div class="stat-val"><span id="distVal">0.00</span><small>km</small></div>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">TIME</span>
+                        <div class="stat-val" id="timeVal">00:00</div>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">AVG SPEED</span>
+                        <div class="stat-val"><span id="avgSpeedVal">0.0</span><small>k/h</small></div>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">MAX SPEED</span>
+                        <div class="stat-val"><span id="maxSpeedVal">0.0</span><small>k/h</small></div>
+                    </div>
+                    <div class="stat-box wide">
+                        <div>
+                            <span class="stat-label">CALORIES BURNED (<span id="modeLabel">CYCLING</span>)</span>
+                            <div class="stat-val"><span id="calVal">0</span><small>kcal</small></div>
+                        </div>
+                        <div class="ticker-mini" id="ticker">READY TO TRACK</div>
+                    </div>
+                </div>
+
+                <!-- LIVE TELEMETRY GRAPH -->
+                <div class="graph-box">
+                    <span class="graph-tag">LIVE TELEMETRY WAVE</span>
+                    <canvas id="speedGraph"></canvas>
+                </div>
+
+                <!-- CONTROLS -->
+                <div class="controls">
+                    <button class="cyber-btn" id="startBtn" onclick="toggleTracking()">START</button>
+                    <button class="cyber-btn finish-btn" onclick="finishAndSaveRide()">FINISH</button>
+                </div>
+            </section>
+
+            <!-- TAB 2: FULL SCREEN MAP -->
+            <section id="tab-map" class="tab-panel">
+                <div class="map-frame">
+                    <div class="nav-search-bar">
+                        <input type="text" id="destInput" placeholder="Search place or tap map..." />
+                        <button onclick="searchDestination()" title="Go">🔍</button>
+                        <button id="clearNavBtn" onclick="clearNavigation()" style="display:none;" title="Stop Nav">✖</button>
+                    </div>
+                    <div class="nav-banner" id="navBanner" style="display:none;">
+                        <span id="navBannerText">CALCULATING ROUTE...</span>
+                    </div>
+                    <div class="map-tag" id="coordTag">SAT: WAITING FOR GPS...</div>
+                    <div id="map-rotator">
+                        <div id="map"></div>
+                    </div>
+                    <div class="map-fab-group">
+                        <button class="map-fab" id="mapStyleBtn" onclick="toggleMapStyle()" title="Satellite / Cyber Map">🛰️</button>
+                        <button class="map-fab" id="rotateMapBtn" onclick="toggleMapRotation()" title="Rotate Map with Phone">🧭</button>
+                        <button class="map-fab" onclick="recenterMap()" title="Re-center Map">🎯</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: RIDE HISTORY -->
+            <section id="tab-history" class="tab-panel scrollable">
+                <div class="lifetime-card">
+                    <div class="lt-item">
+                        <span class="stat-label">TOTAL KM</span>
+                        <div class="stat-val" id="ltDist">0.00</div>
+                    </div>
+                    <div class="lt-item">
+                        <span class="stat-label">RIDES</span>
+                        <div class="stat-val" id="ltRides">0</div>
+                    </div>
+                    <div class="lt-item">
+                        <span class="stat-label">KCAL</span>
+                        <div class="stat-val" id="ltCal">0</div>
+                    </div>
+                </div>
+                <div id="historyList" class="history-list">
+                    <div class="empty-msg">No saved rides yet. Tap FINISH after a ride to save it here.</div>
+                </div>
+            </section>
+
+            <!-- TAB 4: SETTINGS -->
+            <section id="tab-settings" class="tab-panel scrollable">
+                <div class="set-card">
+                    <div class="set-title">ACTIVITY MODE</div>
+                    <div class="mode-group">
+                        <button class="mode-btn active" id="mode-cycling" onclick="setMode('cycling')">🚴 CYCLING</button>
+                        <button class="mode-btn" id="mode-running" onclick="setMode('running')">🏃 RUNNING</button>
+                        <button class="mode-btn" id="mode-walking" onclick="setMode('walking')">🚶 WALKING</button>
+                    </div>
+                </div>
+
+                <div class="set-card">
+                    <div class="set-row">
+                        <div>
+                            <div class="set-title">VOICE NAVIGATION</div>
+                            <div class="set-sub">Milestone, start/stop & turn voice alerts</div>
+                        </div>
+                        <button class="toggle-btn on" id="voiceToggle" onclick="toggleVoice()">ON</button>
+                    </div>
+                </div>
+
+                <div class="set-card">
+                    <div class="set-row">
+                        <div>
+                            <div class="set-title">SOFT CHIME SOUND</div>
+                            <div class="set-sub">Gentle futuristic UI & milestone tone</div>
+                        </div>
+                        <button class="toggle-btn on" id="soundToggle" onclick="toggleSound()">ON</button>
+                    </div>
+                </div>
+
+                <div class="set-card">
+                    <div class="set-title">HUD THEME</div>
+                    <div class="mode-group">
+                        <button class="mode-btn" onclick="setTheme('')">CYAN</button>
+                        <button class="mode-btn" onclick="setTheme('theme-green')">GREEN</button>
+                        <button class="mode-btn" onclick="setTheme('theme-red')">RED</button>
+                    </div>
+                </div>
+
+                <div class="set-card">
+                    <div class="set-title">OVERSPEED ALERT</div>
+                    <div class="mode-group">
+                        <button class="mode-btn" id="spd-0" onclick="setSpeedLimit(0)">OFF</button>
+                        <button class="mode-btn" id="spd-10" onclick="setSpeedLimit(10)">10 K/H</button>
+                        <button class="mode-btn" id="spd-20" onclick="setSpeedLimit(20)">20 K/H</button>
+                        <button class="mode-btn" id="spd-25" onclick="setSpeedLimit(25)">25 K/H</button>
+                        <button class="mode-btn active" id="spd-30" onclick="setSpeedLimit(30)">30 K/H</button>
+                        <button class="mode-btn" id="spd-35" onclick="setSpeedLimit(35)">35 K/H</button>
+                        <button class="mode-btn" id="spd-40" onclick="setSpeedLimit(40)">40 K/H</button>
+                    </div>
+                </div>
+
+                <div class="set-card">
+                    <button class="cyber-btn danger full-w" onclick="clearAllHistory()">CLEAR ALL HISTORY</button>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- BOTTOM NAVIGATION BAR -->
+        <nav class="bottom-nav">
+            <button class="nav-btn active" id="nav-hud" onclick="switchTab('hud')">
+                <span class="nav-icon">⚡</span>
+                <span>HUD</span>
+            </button>
+            <button class="nav-btn" id="nav-map" onclick="switchTab('map')">
+                <span class="nav-icon">🗺️</span>
+                <span>MAP</span>
+            </button>
+            <button class="nav-btn" id="nav-history" onclick="switchTab('history')">
+                <span class="nav-icon">📊</span>
+                <span>HISTORY</span>
+            </button>
+            <button class="nav-btn" id="nav-settings" onclick="switchTab('settings')">
+                <span class="nav-icon">⚙️</span>
+                <span>SETTINGS</span>
+            </button>
+        </nav>
+    </div>
+    <!-- MULTI-MODE NIGHT SAFETY LIGHT -->
+    <div id="night-strobe" class="mode-police">
+        <div class="strobe-panel">
+            <div class="strobe-title">NIGHT SAFETY LIGHT</div>
+            <div class="strobe-modes">
+                <button class="sm-btn active" onclick="setLightMode('police', this)">🚨 POLICE</button>
+                <button class="sm-btn" onclick="setLightMode('red', this)">🔴 RED TAIL</button>
+                <button class="sm-btn" onclick="setLightMode('white', this)">⚪ WHITE</button>
+                <button class="sm-btn" onclick="setLightMode('amber', this)">🟡 AMBER</button>
+                <button class="sm-btn" onclick="setLightMode('rgb', this)">🌈 CYBER RGB</button>
+            </div>
+            <button class="strobe-off-btn" onclick="toggleNightLight()">✖ TURN OFF</button>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
